@@ -137,25 +137,33 @@ class AdminUrlsView(BaseListView):
             model_str, pk = request.GET.get("g").split(":")
             app, model = model_str.split(".")
             model = apps.get_model(app, model)
-            model_admin = self.admin_site._registry.get(model)
             language = get_language_from_request(request)
             self.language = language
 
-            if model_str == "cms.page" and _version >= 4 or model_admin is None:
+            if model is Page:
                 obj = get_manager(model).get(pk=pk)
-                if model_str == "cms.page":
+                if _version >= 4:
                     obj.__link_text__ = obj.get_admin_content(language, fallback=True).title
+                else:
+                    obj.__link_text__ = obj.get_title(language, fallback=True)
                 return JsonResponse(self.serialize_result(obj) or {})
-            elif model_str == "cms.page":
-                obj = get_manager(model).get(pk=pk)
-                obj.__link_text__ = obj.get_title(language, fallback=True)
-                return JsonResponse(self.serialize_result(obj) or {})
+
+            try:
+                model_admin = self.admin_site._registry[model]
+            except KeyError:
+                return JsonResponse({}, status=404)
+
+            # Reference metadata requires model-level access only.
+            if not model_admin.has_view_permission(request):
+                raise PermissionDenied
 
             if hasattr(model_admin, "get_link_queryset"):
                 obj = model_admin.get_link_queryset(self.request, None).get(pk=pk)
             else:
                 obj = model_admin.get_queryset(self.request).get(pk=pk)
             return JsonResponse(self.serialize_result(obj) or {})
+        except PermissionDenied:
+            return JsonResponse({}, status=403)
         except Exception as e:
             return JsonResponse({"error": str(e)})
 
