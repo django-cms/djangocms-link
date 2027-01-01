@@ -120,6 +120,26 @@ handling, you can add a ``get_link_queryset`` method to the model admin::
             qs = self.get_queryset(request)
             return qs.filter(is_public=True)
 
+Permissions and link metadata
+-----------------------------
+
+The link widget can look up a target's display name and URL directly by
+reference. This lookup does not grant access to the linked content.
+The ``DJANGOCMS_LINKABLE_MODELS`` setting controls which models appear in
+autocomplete searches. Staff can still look up references to models
+excluded from that list.
+
+For targets other than django CMS pages, a direct lookup requires Django
+admin registration and model-level view permission. The widget calls
+``ModelAdmin.has_view_permission(request)`` without passing an object.
+It resolves page titles and URLs without checking page view permissions.
+
+If individual objects have sensitive names or URLs, filter the queryset
+in ``get_link_queryset(request, site_id)`` as shown above. The widget uses
+this queryset for both searches and direct lookups. Direct lookups always
+pass ``site_id=None``, so apply any access restrictions even when no site
+is specified.
+
 Large search-sets
 -----------------
 

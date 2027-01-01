@@ -2,6 +2,17 @@
 Changelog
 =========
 
+5.2.1 (2027-01-01)
+==================
+
+* Security: For link targets other than CMS pages, the autocomplete endpoint now
+  requires Django admin registration and model-level view permission before
+  returning metadata for a reference. Thanks to Ugur Celik (@ucsurf) for
+  reporting this issue.
+
+* Hide empty model groups in the internal link dropdown (https://github.com/django-cms/djangocms-link/pull/267).
+* Add support for django CMS 5.1 and Python 3.15.
+
 5.2.0 (2026-07-07)
 ==================
 

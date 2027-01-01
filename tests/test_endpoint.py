@@ -1,4 +1,5 @@
 import re
+from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.sites.models import Site
@@ -180,6 +181,13 @@ class LinkEndpointTestCase(CMSTestCase):
         self.assertEqual(data["text"], "root")
         self.assertEqual(data["url"], self.root_page.get_absolute_url())
 
+    def test_page_reference_without_permissions(self):
+        reference = f"cms.page:{self.root_page.pk}"
+        with self.login_user_context(self.get_staff_user_with_no_permissions()):
+            response = self.client.get(self.endpoint, {"g": reference})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], reference)
+
     def test_get_reference_different_language(self):
         with self.login_user_context(self.get_superuser()):
             response = self.client.get(f"{self.endpoint}?g=cms.page:1&language=fr")
@@ -340,6 +348,36 @@ class LinkEndpointThirdPartyTestCase(CMSTestCase):
         self.assertEqual(data["id"], "utils.thirdpartymodel:1")
         self.assertEqual(data["text"], "First")
         self.assertEqual(data["url"], self.items[0].get_absolute_url())
+
+    def test_reference_without_model_permission(self):
+        reference = f"utils.thirdpartymodel:{self.items[0].pk}"
+        with self.login_user_context(self.get_staff_user_with_no_permissions()):
+            with patch.object(admin.site._registry[ThirdPartyModel], "get_queryset") as queryset:
+                response = self.client.get(self.endpoint, {"g": reference})
+                queryset.assert_not_called()
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.json(), {})
+
+    def test_reference_with_model_permission_only(self):
+        reference = f"utils.thirdpartymodel:{self.items[0].pk}"
+        user = self.get_staff_user_with_no_permissions()
+        user.user_permissions.add(self.get_permission("view_thirdpartymodel"))
+        model_admin = admin.site._registry[ThirdPartyModel]
+        with self.login_user_context(user):
+            with patch.object(model_admin, "has_view_permission", wraps=model_admin.has_view_permission) as check:
+                response = self.client.get(self.endpoint, {"g": reference})
+                check.assert_called_once_with(response.wsgi_request)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["id"], reference)
+
+    def test_unregistered_model_reference(self):
+        with patch.dict(admin.site._registry):
+            admin.site.unregister(ThirdPartyModel)
+            with self.login_user_context(self.get_staff_user_with_no_permissions()):
+                response = self.client.get(self.endpoint, {"g": f"utils.thirdpartymodel:{self.items[0].pk}"})
+
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json(), {})
 
     def test_pagination(self):
         from djangocms_link.admin import AdminUrlsView
